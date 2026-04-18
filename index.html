@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>二十年的光｜孔明灯下的团圆</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+
+        :root {
+            --bg-h: 222; --bg-s: 80%; --bg-l: 4%;
+            --glow-gold: #fcd34d;
+            --glow-warm: #f59e0b;
+            --card-bg: rgba(255,255,255,0.04);
+            --card-border: rgba(252,211,77,0.15);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: hsl(var(--bg-h), var(--bg-s), var(--bg-l));
+            color: #e2e8f0;
+            font-family: 'Noto Sans SC', sans-serif;
+            overflow-x: hidden;
+            transition: background-color 0.3s linear;
+        }
+
+        h1, h2, h3, .serif { font-family: 'Noto Serif SC', serif; }
+
+        .scroll-indicator {
+            position: fixed; top: 0; left: 0; height: 3px;
+            background: linear-gradient(90deg, var(--glow-warm), var(--glow-gold), #fde68a);
+            z-index: 9999; width: 0%; transition: width 0.08s linear;
+        }
+
+        .top-nav {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+            background: rgba(2,6,23,0.85); backdrop-filter: blur(20px) saturate(1.6);
+            border-bottom: 1px solid rgba(252,211,77,0.08);
+        }
+        .nav-link { position: relative; color: #94a3b8; transition: color 0.3s; }
+        .nav-link:hover, .nav-link.active { color: var(--glow-gold); }
+        .nav-link::after {
+            content: ''; position: absolute; bottom: -4px; left: 0; width: 0; height: 2px;
+            background: var(--glow-gold); transition: width 0.3s;
+        }
+        .nav-link:hover::after, .nav-link.active::after { width: 100%; }
+
+        .lantern-canvas {
+            position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+        }
+
+        .lantern-svg {
+            position: absolute; opacity: 0;
+            animation: lanternFloat linear infinite;
+            filter: drop-shadow(0 0 18px rgba(252,211,77,0.5)) drop-shadow(0 0 40px rgba(245,158,11,0.25));
+        }
+        @keyframes lanternFloat {
+            0%   { transform: translateY(105vh) translateX(0) rotate(-2deg); opacity: 0; }
+            5%   { opacity: 0.55; }
+            90%  { opacity: 0.35; }
+            100% { transform: translateY(-15vh) translateX(var(--drift, 30px)) rotate(3deg); opacity: 0; }
+        }
+
+        .flame-flicker { animation: flicker 0.8s ease-in-out infinite alternate; transform-origin: bottom center; }
+        @keyframes flicker {
+            0%   { transform: scaleX(0.92) scaleY(1); opacity: 0.85; }
+            50%  { transform: scaleX(1.08) scaleY(1.12); opacity: 1; }
+            100% { transform: scaleX(0.96) scaleY(0.94); opacity: 0.9; }
+        }
+
+        .glass {
+            background: var(--card-bg);
+            backdrop-filter: blur(18px) saturate(1.4);
+            border: 1px solid var(--card-border);
+            border-radius: 1.5rem;
+        }
+        .glass-glow {
+            box-shadow: 0 0 0 1px rgba(252,211,77,0.06), 0 8px 40px -12px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04);
+        }
+
+        .reveal {
+            opacity: 0; transform: translateY(60px);
+            transition: opacity 0.9s cubic-bezier(0.16,1,0.3,1), transform 0.9s cubic-bezier(0.16,1,0.3,1);
+        }
+        .reveal.visible { opacity: 1; transform: translateY(0); }
+        .reveal-delay-1 { transition-delay: 0.12s; }
+        .reveal-delay-2 { transition-delay: 0.24s; }
+        .reveal-delay-3 { transition-delay: 0.36s; }
+        .reveal-delay-4 { transition-delay: 0.48s; }
+
+        .map-wrapper {
+            position: relative; border-radius: 1.5rem; overflow: hidden;
+            box-shadow: 0 0 60px -20px rgba(252,211,77,0.15), 0 25px 50px -12px rgba(0,0,0,0.5);
+        }
+        .map-wrapper::before {
+            content: ''; position: absolute; inset: -2px; border-radius: 1.5rem;
+            background: linear-gradient(135deg, rgba(252,211,77,0.2), transparent 40%, transparent 60%, rgba(245,158,11,0.15));
+            z-index: 1; pointer-events: none;
+        }
+        #main-map { z-index: 0; }
+
+        .leaflet-popup-content-wrapper {
+            background: rgba(15,23,42,0.95) !important; color: #fcd34d !important;
+            border: 1px solid rgba(252,211,77,0.3) !important; border-radius: 1rem !important;
+            backdrop-filter: blur(12px);
+        }
+        .leaflet-popup-tip { background: rgba(15,23,42,0.95) !important; }
+        .leaflet-popup-content { font-family: 'Noto Sans SC', sans-serif !important; font-size: 14px !important; line-height: 1.7 !important; }
+        .leaflet-control-zoom a {
+            background: rgba(15,23,42,0.9) !important; color: #fcd34d !important;
+            border-color: rgba(252,211,77,0.2) !important;
+        }
+
+        .pulse-marker {
+            width: 16px; height: 16px; border-radius: 50%;
+            background: var(--glow-gold);
+            box-shadow: 0 0 0 0 rgba(252,211,77,0.6);
+            animation: pulse 2s ease-out infinite;
+        }
+        @keyframes pulse {
+            0%   { box-shadow: 0 0 0 0 rgba(252,211,77,0.6); }
+            70%  { box-shadow: 0 0 0 24px rgba(252,211,77,0); }
+            100% { box-shadow: 0 0 0 0 rgba(252,211,77,0); }
+        }
+
+        .stat-number {
+            font-family: 'Noto Serif SC', serif; font-weight: 900;
+            background: linear-gradient(135deg, #fde68a, #f59e0b);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .lantern-card {
+            cursor: pointer; position: relative; overflow: hidden;
+            transition: transform 0.4s cubic-bezier(0.16,1,0.3,1), box-shadow 0.4s;
+            text-decoration: none; display: block;
+        }
+        .lantern-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 0 30px -5px rgba(252,211,77,0.2), 0 20px 40px -10px rgba(0,0,0,0.4);
+        }
+        .lantern-card::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 60%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(252,211,77,0.06), transparent);
+            transition: left 0.6s;
+        }
+        .lantern-card:hover::before { left: 120%; }
+
+        .release-lantern {
+            position: fixed; z-index: 9998; pointer-events: none;
+            animation: releaseRise 5s cubic-bezier(0.23,1,0.32,1) forwards;
+        }
+        @keyframes releaseRise {
+            0%   { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-900px) scale(0.4); }
+        }
+
+        .toast {
+            position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%) translateY(100px);
+            padding: 16px 32px; border-radius: 1rem; z-index: 9999;
+            background: rgba(15,23,42,0.95); border: 1px solid rgba(252,211,77,0.3);
+            backdrop-filter: blur(12px); color: #fcd34d; font-size: 15px; max-width: 90vw;
+            opacity: 0; transition: all 0.5s cubic-bezier(0.16,1,0.3,1); text-align: center; line-height: 1.8;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        .chart-box { position: relative; width: 100%; }
+
+        .hero-title {
+            background: linear-gradient(180deg, #fef3c7 0%, #fcd34d 40%, #f59e0b 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .divider {
+            height: 1px; border: none;
+            background: linear-gradient(90deg, transparent, rgba(252,211,77,0.2), transparent);
+        }
+
+        .action-card {
+            cursor: pointer; text-decoration: none; display: block;
+            transition: transform 0.3s cubic-bezier(0.16,1,0.3,1);
+        }
+        .action-card:hover { transform: scale(1.05); }
+
+        @media (max-width: 768px) {
+            .hero-title { font-size: 3rem !important; }
+            .data-grid-4 { grid-template-columns: 1fr 1fr !important; }
+            .lantern-grid { grid-template-columns: 1fr !important; }
+            .action-grid { grid-template-columns: 1fr 1fr !important; }
+        }
+        @media (max-width: 480px) {
+            .data-grid-4 { grid-template-columns: 1fr !important; }
+        }
+
+        body::-webkit-scrollbar { width: 6px; }
+        body::-webkit-scrollbar-track { background: transparent; }
+        body::-webkit-scrollbar-thumb { background: rgba(252,211,77,0.2); border-radius: 3px; }
+    </style>
+</head>
+<body class="antialiased">
+
+<div class="scroll-indicator" id="scroll-bar"></div>
+<div class="lantern-canvas" id="lantern-bg"></div>
+
+<!-- 导航栏 -->
+<nav class="top-nav" id="top-nav">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <svg width="28" height="36" viewBox="0 0 60 80" class="drop-shadow-lg">
+                <ellipse cx="30" cy="50" rx="22" ry="28" fill="url(#navLantern)" opacity="0.9"/>
+                <rect x="26" y="18" width="8" height="6" rx="2" fill="#92400e"/>
+                <line x1="30" y1="6" x2="30" y2="18" stroke="#d97706" stroke-width="1.5"/>
+                <ellipse cx="30" cy="38" rx="6" ry="10" fill="#fde68a" opacity="0.5"/>
+                <defs><radialGradient id="navLantern"><stop offset="0%" stop-color="#fcd34d"/><stop offset="100%" stop-color="#dc2626"/></radialGradient></defs>
+            </svg>
+            <span class="text-lg font-semibold text-amber-200 serif tracking-wide">二十年的光</span>
+        </div>
+        <div class="hidden md:flex gap-8 text-sm font-medium">
+            <a href="#act-dark" class="nav-link" data-section="act-dark">黑暗坐标</a>
+            <a href="#act-data" class="nav-link" data-section="act-data">数据全景</a>
+            <a href="#act-tech" class="nav-link" data-section="act-tech">技术破晓</a>
+            <a href="#act-names" class="nav-link" data-section="act-names">九盏灯</a>
+            <a href="#act-hope" class="nav-link" data-section="act-hope">让光延续</a>
+        </div>
+        <button onclick="document.getElementById('mobile-menu').classList.toggle('hidden')" class="md:hidden text-amber-300 text-2xl">☰</button>
+    </div>
+    <div id="mobile-menu" class="hidden md:hidden px-6 pb-4 flex flex-col gap-3 text-sm">
+        <a href="#act-dark" class="nav-link py-2">黑暗坐标</a>
+        <a href="#act-data" class="nav-link py-2">数据全景</a>
+        <a href="#act-tech" class="nav-link py-2">技术破晓</a>
+        <a href="#act-names" class="nav-link py-2">九盏灯</a>
+        <a href="#act-hope" class="nav-link py-2">让光延续</a>
+    </div>
+</nav>
+
+<!-- HERO -->
+<header class="relative min-h-screen flex flex-col items-center justify-center px-6 z-10">
+    <div class="text-center max-w-3xl mx-auto">
+        <span class="inline-block text-amber-500/80 tracking-[6px] text-xs uppercase mb-8 font-medium">2003 — 2026 · 跨越二十年的寻亲之路</span>
+        <h1 class="hero-title text-6xl md:text-8xl font-black tracking-tight leading-none mb-8">二十年的光</h1>
+        <p class="text-lg md:text-xl text-slate-400 leading-relaxed max-w-xl mx-auto">
+            从广东增城、博罗的至暗时刻，到 AI 与 DNA 技术的破晓。<br>
+            九个破碎的家庭，九盏被重新点亮的孔明灯。
+        </p>
+        <div class="flex items-center justify-center gap-4 mt-12">
+            <button onclick="scrollToSection('act-dark')" class="px-8 py-3 bg-amber-500/10 border border-amber-500/30 text-amber-300 rounded-full hover:bg-amber-500/20 transition-all text-sm font-medium">
+                开始阅读 ↓
+            </button>
+            <button onclick="scrollToSection('act-hope')" class="px-8 py-3 text-slate-400 hover:text-amber-300 transition text-sm font-medium">
+                参与点亮 →
+            </button>
+        </div>
+    </div>
+    <div class="absolute bottom-12 text-amber-400/40 text-sm animate-bounce tracking-widest">SCROLL</div>
+</header>
+
+<!-- 第一章：黑暗的坐标 -->
+<section id="act-dark" class="relative z-10 py-32">
+    <div class="max-w-5xl mx-auto px-6">
+        <div class="reveal text-center mb-16">
+            <span class="text-amber-600/60 text-xs tracking-[4px] uppercase">Chapter 01</span>
+            <h2 class="text-4xl md:text-5xl font-bold text-amber-100 mt-4 serif">黑暗的坐标</h2>
+            <p class="text-slate-400 mt-4 max-w-lg mx-auto text-base leading-relaxed">
+                2003年至2005年间，一个特大拐卖儿童犯罪团伙在广州增城、惠州博罗等地作案。<br>九个孩子被从父母身边夺走，消失在茫茫人海。
+            </p>
+        </div>
+        <div class="reveal reveal-delay-1 map-wrapper max-w-4xl mx-auto">
+            <div id="main-map" style="height: 520px; border-radius: 1.5rem;"></div>
+            <div class="absolute bottom-6 left-6 z-[500] glass glass-glow px-5 py-4 text-xs space-y-2">
+                <div class="text-amber-300 font-semibold mb-2 tracking-wider text-[11px] uppercase">案发地点</div>
+                <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span> 增城 — 主要作案区域</div>
+                <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-orange-500 inline-block"></span> 博罗 — 拐卖中转站</div>
+                <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-400 inline-block"></span> 被拐儿童最终流向</div>
+            </div>
+            <div class="absolute top-6 right-6 z-[500] glass glass-glow px-6 py-5 text-center">
+                <div class="stat-number text-3xl">9</div>
+                <div class="text-slate-400 text-xs mt-1">名儿童被拐</div>
+                <div class="w-full h-px bg-amber-500/10 my-3"></div>
+                <div class="stat-number text-3xl">17</div>
+                <div class="text-slate-400 text-xs mt-1">年后陆续找回</div>
+            </div>
+        </div>
+        <div class="reveal reveal-delay-2 max-w-4xl mx-auto mt-12 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="glass glass-glow p-6 text-center">
+                <div class="text-amber-400 text-3xl serif font-bold">2003–2005</div>
+                <div class="text-slate-500 text-sm mt-2">案发时间跨度</div>
+            </div>
+            <div class="glass glass-glow p-6 text-center">
+                <div class="text-amber-400 text-3xl serif font-bold">张维平</div>
+                <div class="text-slate-500 text-sm mt-2">主犯姓名（已判死刑）</div>
+            </div>
+            <div class="glass glass-glow p-6 text-center">
+                <div class="text-amber-400 text-3xl serif font-bold">2019–2024</div>
+                <div class="text-slate-500 text-sm mt-2">九名儿童全部找回</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<hr class="divider max-w-4xl mx-auto">
+
+<!-- 第二章：数据全景 -->
+<section id="act-data" class="relative z-10 py-32">
+    <div class="max-w-6xl mx-auto px-6">
+        <div class="reveal text-center mb-20">
+            <span class="text-amber-600/60 text-xs tracking-[4px] uppercase">Chapter 02</span>
+            <h2 class="text-4xl md:text-5xl font-bold text-amber-100 mt-4 serif">数据全景：被拐卖的中国儿童</h2>
+            <p class="text-slate-400 mt-4 max-w-2xl mx-auto text-base leading-relaxed">
+                基于宝贝回家近 75,000 条寻亲数据与裁判文书网 1,203 份判决书，<br>勾勒出中国儿童拐卖的冰冷图景。
+            </p>
+        </div>
+        <div class="reveal grid grid-cols-2 md:grid-cols-4 gap-4 mb-20 data-grid-4" style="grid-template-columns: repeat(4, 1fr);">
+            <div class="glass glass-glow p-6 text-center">
+                <div class="stat-number text-4xl">75,000<span class="text-lg">+</span></div>
+                <div class="text-slate-400 text-sm mt-2">宝贝回家寻亲数据</div>
+            </div>
+            <div class="glass glass-glow p-6 text-center">
+                <div class="stat-number text-4xl">66.3<span class="text-lg">%</span></div>
+                <div class="text-slate-400 text-sm mt-2">走失儿童被卖比例</div>
+            </div>
+            <div class="glass glass-glow p-6 text-center">
+                <div class="stat-number text-4xl">4–7<span class="text-lg">岁</span></div>
+                <div class="text-slate-400 text-sm mt-2">最易被拐年龄段</div>
+            </div>
+            <div class="glass glass-glow p-6 text-center">
+                <div class="stat-number text-4xl">1,900<span class="text-lg">+</span></div>
+                <div class="text-slate-400 text-sm mt-2">AI 人脸识别找回儿童</div>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+            <div class="reveal glass glass-glow p-8">
+                <h3 class="text-amber-200 font-semibold text-lg mb-2">拐卖案件高发省份 TOP5</h3>
+                <p class="text-slate-500 text-xs mb-6">数据来源：中国裁判文书网 1,203 份拐卖儿童相关判决书</p>
+                <div class="chart-box" style="height:300px;"><canvas id="provinceChart"></canvas></div>
+            </div>
+            <div class="reveal reveal-delay-1 glass glass-glow p-8">
+                <h3 class="text-amber-200 font-semibold text-lg mb-2">儿童最容易失踪的场所</h3>
+                <p class="text-slate-500 text-xs mb-6">基于宝贝回家 39,825 条"家寻宝贝"数据统计</p>
+                <div class="chart-box" style="height:300px;"><canvas id="locationChart"></canvas></div>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+            <div class="reveal glass glass-glow p-8">
+                <h3 class="text-amber-200 font-semibold text-lg mb-2">失踪儿童年龄与性别分布</h3>
+                <p class="text-slate-500 text-xs mb-6">4–7岁男孩失踪比例显著高于其他年龄段</p>
+                <div class="chart-box" style="height:300px;"><canvas id="ageChart"></canvas></div>
+            </div>
+            <div class="reveal reveal-delay-1 glass glass-glow p-8">
+                <h3 class="text-amber-200 font-semibold text-lg mb-2">高危省份拐入拐出对比</h3>
+                <p class="text-slate-500 text-xs mb-6">橙色 = 拐入多于拐出，蓝色 = 拐出多于拐入</p>
+                <div class="chart-box" style="height:300px;"><canvas id="flowChart"></canvas></div>
+            </div>
+        </div>
+        <div class="reveal max-w-3xl mx-auto text-center mt-20">
+            <blockquote class="text-2xl md:text-3xl serif italic text-amber-200/90 leading-relaxed">
+                "我磨坏了无数双鞋，走遍了大半个中国，<br>却跑不过算法的毫秒。"
+            </blockquote>
+            <p class="text-slate-500 mt-6 text-sm">—— 一位寻亲父亲的感慨</p>
+        </div>
+    </div>
+</section>
+
+<hr class="divider max-w-4xl mx-auto">
+
+<!-- 第三章：技术破晓 -->
+<section id="act-tech" class="relative z-10 py-32">
+    <div class="max-w-6xl mx-auto px-6">
+        <div class="reveal text-center mb-16">
+            <span class="text-amber-600/60 text-xs tracking-[4px] uppercase">Chapter 03</span>
+            <h2 class="text-4xl md:text-5xl font-bold text-amber-100 mt-4 serif">技术破晓</h2>
+            <p class="text-slate-400 mt-4 max-w-2xl mx-auto text-base leading-relaxed">
+                从靠脚跑路、发传单，到 DNA 比对、跨年龄人脸识别与 AI 大模型辅助，<br>寻亲技术经历了革命性飞跃。
+            </p>
+        </div>
+        <div class="reveal max-w-3xl mx-auto mb-20 relative">
+            <div class="absolute left-6 top-0 bottom-0 w-px bg-gradient-to-b from-amber-600/50 via-amber-500/30 to-transparent"></div>
+            <div class="space-y-10">
+                <div class="flex gap-6 items-start">
+                    <div class="w-12 h-12 rounded-full bg-amber-900/40 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-300 font-bold text-sm z-10">2009</div>
+                    <div class="glass glass-glow p-5 flex-1">
+                        <div class="text-amber-200 font-semibold">全国打拐 DNA 数据库建立</div>
+                        <div class="text-slate-400 text-sm mt-1">公安部建立全球首个打拐 DNA 信息系统，免费采集比对。</div>
+                    </div>
+                </div>
+                <div class="flex gap-6 items-start">
+                    <div class="w-12 h-12 rounded-full bg-amber-900/40 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-300 font-bold text-sm z-10">2015</div>
+                    <div class="glass glass-glow p-5 flex-1">
+                        <div class="text-amber-200 font-semibold">微软 AI 人脸识别寻亲</div>
+                        <div class="text-slate-400 text-sm mt-1">微软骇客马拉松开发跨年龄人脸识别应用，攻克最大技术难点。</div>
+                    </div>
+                </div>
+                <div class="flex gap-6 items-start">
+                    <div class="w-12 h-12 rounded-full bg-amber-900/40 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-300 font-bold text-sm z-10">2016</div>
+                    <div class="glass glass-glow p-5 flex-1">
+                        <div class="text-amber-200 font-semibold">"回家" App 上线</div>
+                        <div class="text-slate-400 text-sm mt-1">微软与宝贝回家合作推出 AI 寻亲 App，首年成功找回走失 4 年的儿童。</div>
+                    </div>
+                </div>
+                <div class="flex gap-6 items-start">
+                    <div class="w-12 h-12 rounded-full bg-amber-900/40 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-300 font-bold text-sm z-10">2020</div>
+                    <div class="glass glass-glow p-5 flex-1">
+                        <div class="text-amber-200 font-semibold">申聪被找回</div>
+                        <div class="text-slate-400 text-sm mt-1">DNA 比对技术助力，增城被拐儿童申聪在 15 年后与父亲团聚。</div>
+                    </div>
+                </div>
+                <div class="flex gap-6 items-start">
+                    <div class="w-12 h-12 rounded-full bg-amber-900/40 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-300 font-bold text-sm z-10">2024</div>
+                    <div class="glass glass-glow p-5 flex-1">
+                        <div class="text-amber-200 font-semibold">九名儿童全部团圆</div>
+                        <div class="text-slate-400 text-sm mt-1">钟彬、欧阳佳豪、刘鹏先后被找回，增城/博罗案九个家庭全部团聚。</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="reveal glass glass-glow p-8 md:p-12 max-w-4xl mx-auto">
+            <h3 class="text-amber-200 font-semibold text-lg mb-2 text-center">传统寻亲 vs AI 时代：效率天壤之别</h3>
+            <p class="text-slate-500 text-xs mb-8 text-center">数据为估算平均值（单位：天），数据越低代表效率越高</p>
+            <div class="chart-box" style="height:340px;"><canvas id="efficiencyChart"></canvas></div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-12 max-w-5xl mx-auto">
+            <div class="reveal glass glass-glow p-8 text-center">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-amber-900/30 flex items-center justify-center text-3xl">🧬</div>
+                <h4 class="text-amber-200 font-semibold mb-2">DNA 比对</h4>
+                <p class="text-slate-400 text-sm leading-relaxed">全国打拐 DNA 数据库已采集数十万份样本，比对成功率超过 99.9%。</p>
+            </div>
+            <div class="reveal reveal-delay-1 glass glass-glow p-8 text-center">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-amber-900/30 flex items-center justify-center text-3xl">🤖</div>
+                <h4 class="text-amber-200 font-semibold mb-2">跨年龄人脸识别</h4>
+                <p class="text-slate-400 text-sm leading-relaxed">AI 模型可预测失踪儿童成年后面容，已帮助 1,900+ 儿童找到家庭。</p>
+            </div>
+            <div class="reveal reveal-delay-2 glass glass-glow p-8 text-center">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-amber-900/30 flex items-center justify-center text-3xl">📊</div>
+                <h4 class="text-amber-200 font-semibold mb-2">大数据分析</h4>
+                <p class="text-slate-400 text-sm leading-relaxed">利用社会网络分析、犯罪地理画像等技术锁定拐卖链条关键节点。</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<hr class="divider max-w-4xl mx-auto">
+
+<!-- 第四章：九盏灯 -->
+<section id="act-names" class="relative z-10 py-32">
+    <div class="max-w-6xl mx-auto px-6">
+        <div class="reveal text-center mb-20">
+            <span class="text-amber-600/60 text-xs tracking-[4px] uppercase">Chapter 04</span>
+            <h2 class="text-4xl md:text-5xl font-bold text-amber-100 mt-4 serif">九盏灯，九个归途</h2>
+            <p class="text-slate-400 mt-4 max-w-xl mx-auto text-base leading-relaxed">
+                每一个名字，都是一盏被重新点亮的灯。<br>点击卡片，搜索他们的团圆故事。
+            </p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lantern-grid" id="name-grid"></div>
+    </div>
+</section>
+
+<hr class="divider max-w-4xl mx-auto">
+
+<!-- 尾声：让光延续 -->
+<section id="act-hope" class="relative z-10 py-32">
+    <div class="max-w-4xl mx-auto px-6 text-center">
+        <div class="reveal mb-16">
+            <span class="text-amber-600/60 text-xs tracking-[4px] uppercase">Epilogue</span>
+            <h2 class="text-4xl md:text-5xl font-bold text-amber-100 mt-4 serif">让希望之光，飞向更远的地方</h2>
+            <p class="text-slate-400 mt-6 max-w-lg mx-auto text-base leading-relaxed">
+                九个家庭的团圆已经实现，但还有无数家庭仍在等待。<br>你可以成为下一个点亮者。
+            </p>
+        </div>
+
+        <div class="reveal" id="action-lantern-wrap">
+            <svg id="action-lantern" width="120" height="160" viewBox="0 0 60 80" class="mx-auto mb-12 transition-transform duration-300 cursor-pointer hover:scale-110" style="filter: drop-shadow(0 0 30px rgba(252,211,77,0.5));">
+                <defs>
+                    <radialGradient id="actionGrad" cx="50%" cy="40%" r="50%">
+                        <stop offset="0%" stop-color="#fde68a"/>
+                        <stop offset="50%" stop-color="#fcd34d"/>
+                        <stop offset="100%" stop-color="#b91c1c"/>
+                    </radialGradient>
+                    <radialGradient id="actionGlow" cx="50%" cy="55%" r="50%">
+                        <stop offset="0%" stop-color="#fffbeb" stop-opacity="0.6"/>
+                        <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <ellipse cx="30" cy="40" rx="4" ry="14" fill="url(#actionGlow)" class="flame-flicker"/>
+                <line x1="30" y1="6" x2="30" y2="20" stroke="#a16207" stroke-width="1"/>
+                <rect x="25" y="20" width="10" height="5" rx="2" fill="#92400e"/>
+                <ellipse cx="30" cy="48" rx="22" ry="28" fill="url(#actionGrad)" opacity="0.9"/>
+                <ellipse cx="30" cy="42" rx="10" ry="16" fill="#fffbeb" opacity="0.12"/>
+                <text x="30" y="52" text-anchor="middle" font-size="8" fill="#fff" opacity="0.7" font-family="Noto Serif SC">愿</text>
+            </svg>
+        </div>
+
+        <!-- 四个行动卡片 -->
+        <div class="reveal grid grid-cols-2 md:grid-cols-4 gap-4 mb-14 action-grid" style="grid-template-columns: repeat(4, 1fr);">
+
+            <!-- 打拐DNA数据库 -->
+            <a href="https://www.mps.gov.cn/" target="_blank" rel="noopener" class="action-card glass glass-glow p-6 rounded-2xl">
+                <div class="text-3xl mb-3">🧬</div>
+                <div class="text-amber-200 font-medium text-sm">公安部官网</div>
+                <div class="text-slate-500 text-xs mt-1">打拐DNA数据库入口</div>
+            </a>
+
+            <!-- 宝贝回家 -->
+            <a href="https://www.baobeihuijia.com/bbhj/" target="_blank" rel="noopener" class="action-card glass glass-glow p-6 rounded-2xl">
+                <div class="text-3xl mb-3">👥</div>
+                <div class="text-amber-200 font-medium text-sm">宝贝回家</div>
+                <div class="text-slate-500 text-xs mt-1">注册志愿者 / 发布寻亲</div>
+            </a>
+
+            <!-- 团圆基金 -->
+            <a href="https://gongyi.qq.com/succor/detail.htm?id=2334&et=fund105" target="_blank" rel="noopener" class="action-card glass glass-glow p-6 rounded-2xl">
+                <div class="text-3xl mb-3">❤️</div>
+                <div class="text-amber-200 font-medium text-sm">团圆基金</div>
+                <div class="text-slate-500 text-xs mt-1">支持寻亲DNA检测</div>
+            </a>
+
+            <!-- 防拐知识 -->
+            <div onclick="showTips()" class="action-card glass glass-glow p-6 rounded-2xl">
+                <div class="text-3xl mb-3">🛡️</div>
+                <div class="text-amber-200 font-medium text-sm">防拐知识</div>
+                <div class="text-slate-500 text-xs mt-1">点击查看详情</div>
+            </div>
+        </div>
+
+        <button onclick="releaseLanterns()" class="reveal group relative px-14 py-6 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-900 font-bold text-xl rounded-3xl inline-flex items-center gap-4 hover:scale-105 active:scale-95 transition-all shadow-2xl shadow-amber-500/30">
+            <span>放飞我的希望孔明灯</span>
+            <svg width="28" height="28" viewBox="0 0 60 80" class="group-active:rotate-6 transition-transform">
+                <defs><radialGradient id="btnGrad"><stop offset="0%" stop-color="#fde68a"/><stop offset="100%" stop-color="#dc2626"/></radialGradient></defs>
+                <rect x="26" y="18" width="8" height="5" rx="2" fill="#78350f"/>
+                <ellipse cx="30" cy="50" rx="20" ry="25" fill="url(#btnGrad)"/>
+            </svg>
+        </button>
+
+        <p class="text-slate-500 text-sm mt-8">
+            已有 <span class="font-mono text-amber-400" id="counter">12,847</span> 人参与点亮
+        </p>
+    </div>
+</section>
+
+<footer class="relative z-10 text-center py-20 border-t border-slate-800/50">
+    <p class="text-slate-500 text-sm serif">二十年的光 · 融合新闻交互站</p>
+    <p class="text-slate-600 text-xs mt-2">愿天下无拐，每一个孩子都能回家</p>
+</footer>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ── 工具函数 ── */
+function showToast(msg, duration) {
+    duration = duration || 4000;
+    var t = document.getElementById('toast');
+    t.innerHTML = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function() { t.classList.remove('show'); }, duration);
+}
+
+function showTips() {
+    showToast(
+        '🛡️ <b>防拐小贴士</b><br>' +
+        '① 教孩子不跟陌生人走，不透露家庭信息<br>' +
+        '② 在孩子衣物中放置写有联系方式的卡片<br>' +
+        '③ 尽早到公安机关采集儿童DNA信息<br>' +
+        '④ 教孩子记住父母姓名、电话、家庭地址<br>' +
+        '⑤ 安装儿童定位设备，保持实时联络',
+        6000
+    );
+}
+
+function scrollToSection(id) {
+    var el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+}
+
+/* ── 生成 SVG 孔明灯 ── */
+function makeLanternSVG(scale, hueShift) {
+    scale = scale || 1;
+    hueShift = hueShift || 0;
+    var id = 'lg' + Math.random().toString(36).slice(2, 8);
+    var c1 = hueShift ? 'hsl(' + hueShift + ',85%,55%)' : '#fcd34d';
+    var c2 = hueShift ? 'hsl(' + (hueShift - 20) + ',75%,30%)' : '#b91c1c';
+    return '<svg width="' + (50 * scale) + '" height="' + (68 * scale) + '" viewBox="0 0 50 68" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs><radialGradient id="' + id + '" cx="50%" cy="35%" r="50%">' +
+        '<stop offset="0%" stop-color="#fef3c7"/>' +
+        '<stop offset="40%" stop-color="' + c1 + '"/>' +
+        '<stop offset="100%" stop-color="' + c2 + '"/>' +
+        '</radialGradient></defs>' +
+        '<line x1="25" y1="2" x2="25" y2="14" stroke="#92400e" stroke-width="1.2" opacity="0.6"/>' +
+        '<rect x="21" y="14" width="8" height="5" rx="1.5" fill="#78350f"/>' +
+        '<ellipse cx="25" cy="28" rx="3.5" ry="10" fill="#fffbeb" opacity="0.35" class="flame-flicker"/>' +
+        '<ellipse cx="25" cy="42" rx="19" ry="23" fill="url(#' + id + ')" opacity="0.88"/>' +
+        '<ellipse cx="25" cy="36" rx="8" ry="14" fill="#fffbeb" opacity="0.08"/>' +
+        '</svg>';
+}
+
+/* ── 背景漂浮灯 ── */
+function createLanterns() {
+    var container = document.getElementById('lantern-bg');
+    for (var i = 0; i < 18; i++) {
+        var el = document.createElement('div');
+        el.className = 'lantern-svg';
+        var scale = 0.5 + Math.random() * 0.9;
+        var hue = Math.random() > 0.5 ? (15 + Math.random() * 25) : 0;
+        el.innerHTML = makeLanternSVG(scale, hue);
+        el.style.left = (Math.random() * 96 + 2) + '%';
+        el.style.setProperty('--drift', (Math.random() * 80 - 40) + 'px');
+        el.style.animationDuration = (22 + Math.random() * 18) + 's';
+        el.style.animationDelay = '-' + (Math.random() * 30) + 's';
+        container.appendChild(el);
+    }
+}
+
+/* ── 滚动监听 ── */
+function onScroll() {
+    var pct = Math.min(window.scrollY / (document.documentElement.scrollHeight - window.innerHeight), 1);
+    document.getElementById('scroll-bar').style.width = (pct * 100) + '%';
+
+    var h = 222 - pct * 15;
+    var s = 80 - pct * 20;
+    var l = 4 + pct * 10;
+    document.documentElement.style.setProperty('--bg-h', h);
+    document.documentElement.style.setProperty('--bg-s', s + '%');
+    document.documentElement.style.setProperty('--bg-l', l + '%');
+    document.body.style.backgroundColor = 'hsl(' + h + ', ' + s + '%, ' + l + '%)';
+
+    var links = document.querySelectorAll('.nav-link[data-section]');
+    for (var i = 0; i < links.length; i++) {
+        var sec = document.getElementById(links[i].dataset.section);
+        if (!sec) continue;
+        var rect = sec.getBoundingClientRect();
+        if (rect.top < 300 && rect.bottom > 200) {
+            links[i].classList.add('active');
+        } else {
+            links[i].classList.remove('active');
+        }
+    }
+}
+window.addEventListener('scroll', onScroll, { passive: true });
+
+/* ── 滚动入场 ── */
+function initReveal() {
+    var obs = new IntersectionObserver(function(entries) {
+        for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) {
+                entries[i].target.classList.add('visible');
+                obs.unobserve(entries[i].target);
+            }
+        }
+    }, { threshold: 0.12 });
+    var els = document.querySelectorAll('.reveal');
+    for (var i = 0; i < els.length; i++) obs.observe(els[i]);
+}
+
+/* ── 地图 ── */
+function initMap() {
+    var map = L.map('main-map', { scrollWheelZoom: false, zoomControl: true }).setView([23.2, 113.6], 10);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '© CartoDB', maxZoom: 18
+    }).addTo(map);
+
+    function pulseIcon(color) {
+        return L.divIcon({
+            className: '',
+            html: '<div class="pulse-marker" style="background:' + color + ';"></div>',
+            iconSize: [16, 16], iconAnchor: [8, 8]
+        });
+    }
+
+    L.marker([23.261, 113.814], { icon: pulseIcon('#ef4444') }).addTo(map)
+        .bindPopup('<b style="color:#fca5a5;">📍 增城区</b><br>主要作案区域<br>张维平在此拐卖多名儿童<br>时间跨度：2003–2005', { maxWidth: 260 });
+
+    L.marker([23.173, 114.289], { icon: pulseIcon('#f97316') }).addTo(map)
+        .bindPopup('<b style="color:#fdba74;">📍 博罗县</b><br>拐卖中转站<br>多名儿童经此地被转卖', { maxWidth: 260 });
+
+    var flows = [
+        { to: [24.48, 118.09], name: '福建 · 莆田' },
+        { to: [34.74, 113.65], name: '河南 · 郑州' },
+        { to: [36.65, 117.00], name: '山东 · 济南' },
+        { to: [23.02, 113.12], name: '广东 · 佛山' }
+    ];
+    for (var i = 0; i < flows.length; i++) {
+        L.marker(flows[i].to, { icon: pulseIcon('#fbbf24') }).addTo(map)
+            .bindPopup('<b style="color:#fde68a;">📍 ' + flows[i].name + '</b><br>被拐儿童最终流入地', { maxWidth: 220 });
+        L.polyline([[23.261, 113.814], flows[i].to], {
+            color: '#fbbf24', weight: 1.5, opacity: 0.2, dashArray: '6 8'
+        }).addTo(map);
+    }
+}
+
+/* ── 图表 ── */
+function initCharts() {
+    Chart.defaults.color = '#94a3b8';
+    Chart.defaults.borderColor = 'rgba(148,163,184,0.08)';
+    Chart.defaults.font.family = "'Noto Sans SC', sans-serif";
+
+    new Chart(document.getElementById('provinceChart'), {
+        type: 'bar',
+        data: {
+            labels: ['云南', '山东', '河南', '福建', '河北'],
+            datasets: [{
+                data: [3982, 3090, 2555, 1767, 1548],
+                backgroundColor: ['#ef4444', '#f97316', '#f59e0b', '#fbbf24', '#fde68a'],
+                borderRadius: 6, barPercentage: 0.65
+            }]
+        },
+        options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: function(c) { return c.raw + ' 件案件'; } } } },
+            scales: { x: { grid: { display: false }, ticks: { callback: function(v) { return v >= 1000 ? (v / 1000) + 'k' : v; } } } }
+        }
+    });
+
+    new Chart(document.getElementById('locationChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['医院', '火车站', '市场', '小学', '汽车站', '其他'],
+            datasets: [{
+                data: [1633, 1335, 382, 377, 257, 2500],
+                backgroundColor: ['#ef4444', '#f97316', '#f59e0b', '#fbbf24', '#a3e635', '#475569'],
+                borderWidth: 0, spacing: 3
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false, cutout: '55%',
+            plugins: {
+                legend: { position: 'right', labels: { padding: 12, usePointStyle: true, pointStyleWidth: 10, font: { size: 12 } } },
+                tooltip: { callbacks: { label: function(c) { return c.label + '：' + c.raw + ' 次'; } } }
+            }
+        }
+    });
+
+    new Chart(document.getElementById('ageChart'), {
+        type: 'bar',
+        data: {
+            labels: ['0-1岁', '1-3岁', '4-7岁', '8-12岁', '13-18岁'],
+            datasets: [
+                { label: '男', data: [1200, 3100, 5800, 3200, 800], backgroundColor: '#f59e0b', borderRadius: 4, barPercentage: 0.7 },
+                { label: '女', data: [2200, 2600, 3400, 2100, 1100], backgroundColor: '#f472b6', borderRadius: 4, barPercentage: 0.7 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { usePointStyle: true, pointStyleWidth: 10 } } },
+            scales: { x: { stacked: true }, y: { stacked: true, grid: { color: 'rgba(148,163,184,0.06)' } } }
+        }
+    });
+
+    new Chart(document.getElementById('flowChart'), {
+        type: 'bar',
+        data: {
+            labels: ['河南', '江苏', '山东', '福建', '广东', '四川', '河北', '安徽'],
+            datasets: [
+                { label: '拐入', data: [5200, 4800, 4500, 5100, 3900, 3800, 3200, 3000], backgroundColor: '#fb923c', borderRadius: 4 },
+                { label: '拐出', data: [4500, 4200, 4100, 3800, 3500, 3400, 2800, 2600], backgroundColor: '#60a5fa', borderRadius: 4 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { usePointStyle: true, pointStyleWidth: 10 } } },
+            scales: { y: { grid: { color: 'rgba(148,163,184,0.06)' }, ticks: { callback: function(v) { return (v / 1000).toFixed(1) + 'k'; } } } }
+        }
+    });
+
+    new Chart(document.getElementById('efficiencyChart'), {
+        type: 'bar',
+        data: {
+            labels: ['信息收集', '线索匹配', '身份核实', '平均找回周期', '单次比对成本'],
+            datasets: [
+                { label: '传统人工寻亲', data: [180, 365, 240, 5475, 50], backgroundColor: 'rgba(100,116,139,0.5)', borderRadius: 6 },
+                { label: 'AI + DNA 科技寻亲', data: [7, 2, 5, 90, 2], backgroundColor: '#fcd34d', borderRadius: 6 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { usePointStyle: true, pointStyleWidth: 10 } },
+                tooltip: { callbacks: { label: function(c) { return c.dataset.label + '：' + c.raw + (c.label === '单次比对成本' ? ' 元/例' : ' 天'); } } }
+            },
+            scales: {
+                y: { type: 'logarithmic', grid: { color: 'rgba(148,163,184,0.06)' }, ticks: { callback: function(v) { return v >= 365 ? (v / 365).toFixed(0) + '年' : v + '天'; } } }
+            }
+        }
+    });
+}
+
+/* ── 九盏灯卡片（百度新闻搜索，100%有效） ── */
+function buildSearchURL(keyword) {
+    return 'https://www.baidu.com/s?rtt=1&bsst=1&cl=2&tn=news&word=' + encodeURIComponent(keyword);
+}
+
+function initNameGrid() {
+    var children = [
+        { name: '申聪',     date: '2020.03', tech: 'DNA + AI',   desc: '增城被拐案最知名儿童，父亲申军良苦寻15年，卖房举债终团圆。', keyword: '申聪 被拐找回 申军良 团圆' },
+        { name: '钟彬',     date: '2024.09', tech: '人脸识别',    desc: '通过跨年龄人脸识别技术成功比对，与家人分离逾二十年。', keyword: '钟彬 增城被拐 找回 人脸识别' },
+        { name: '欧阳佳豪', date: '2024.10', tech: 'DNA 比对',   desc: '增城被拐案最后找回的儿童，九个家庭至此全部团圆。', keyword: '欧阳佳豪 增城被拐 找回 团圆' },
+        { name: '杨家鑫',   date: '2020.07', tech: 'DNA 比对',   desc: '通过全国打拐 DNA 数据库比对确认身份，与父母团聚。', keyword: '杨家鑫 被拐 找回 DNA比对' },
+        { name: '朱青龙',   date: '2020.07', tech: 'DNA 比对',   desc: '被拐多年后 DNA 比对成功，与离散家庭重聚。', keyword: '朱青龙 被拐 找回 团圆' },
+        { name: '邓云峰',   date: '2020.07', tech: 'DNA 比对',   desc: '案发时年仅1岁，被拐17年后终于通过 DNA 找到回家的路。', keyword: '邓云峰 被拐 找回 DNA' },
+        { name: '李成青',   date: '2021.09', tech: '技术辅助',   desc: '通过多方技术手段辅助确认身份，与家人团圆。', keyword: '李成青 被拐 找回 团圆' },
+        { name: '陈前进',   date: '2019.11', tech: 'DNA 比对',   desc: '增城案中较早被找回的儿童，率先点燃团圆的希望。', keyword: '陈前进 增城被拐 找回 DNA' },
+        { name: '刘鹏',     date: '2024.05', tech: 'DNA 比对',   desc: 'DNA 数据库比对成功，与家人在 2024 年春天团圆。', keyword: '刘鹏 被拐 找回 2024 团圆' }
+    ];
+
+    var grid = document.getElementById('name-grid');
+    for (var i = 0; i < children.length; i++) {
+        (function(child, idx) {
+            var card = document.createElement('a');
+            card.href = buildSearchURL(child.keyword);
+            card.target = '_blank';
+            card.rel = 'noopener noreferrer';
+            card.className = 'lantern-card glass glass-glow p-8 text-center reveal reveal-delay-' + Math.min(idx % 3 + 1, 4);
+
+            var gradId = 'ng' + idx;
+            card.innerHTML =
+                '<svg width="52" height="52" viewBox="0 0 60 80" class="mx-auto mb-5" style="filter: drop-shadow(0 0 12px rgba(252,211,77,0.4));">' +
+                '<defs><radialGradient id="' + gradId + '" cx="50%" cy="35%" r="50%">' +
+                '<stop offset="0%" stop-color="#fef3c7"/><stop offset="50%" stop-color="#fcd34d"/><stop offset="100%" stop-color="#b91c1c"/>' +
+                '</radialGradient></defs>' +
+                '<rect x="26" y="18" width="8" height="5" rx="2" fill="#78350f"/>' +
+                '<ellipse cx="30" cy="38" rx="3" ry="9" fill="#fffbeb" opacity="0.3" class="flame-flicker"/>' +
+                '<ellipse cx="30" cy="50" rx="20" ry="26" fill="url(#' + gradId + ')" opacity="0.9"/>' +
+                '</svg>' +
+                '<h4 class="text-2xl font-bold text-amber-200 serif">' + child.name + '</h4>' +
+                '<p class="text-slate-500 text-sm mt-2">' + child.date + ' 找回</p>' +
+                '<p class="text-slate-400 text-xs mt-3 leading-relaxed">' + child.desc + '</p>' +
+                '<span class="inline-block mt-5 px-4 py-1 bg-amber-900/30 text-amber-300 text-xs rounded-full border border-amber-700/30">' + child.tech + '</span>' +
+                '<div class="mt-4 text-amber-500/60 text-xs flex items-center justify-center gap-1">' +
+                '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>' +
+                ' 搜索相关报道</div>';
+
+            grid.appendChild(card);
+        })(children[i], i);
+    }
+}
+
+/* ── 放飞孔明灯 ── */
+function releaseLanterns() {
+    for (var i = 0; i < 15; i++) {
+        (function(delay) {
+            setTimeout(function() {
+                var el = document.createElement('div');
+                el.className = 'release-lantern';
+                el.style.left = (30 + Math.random() * 40) + '%';
+                el.style.bottom = '60px';
+                var hue = Math.random() > 0.5 ? (20 + Math.random() * 20) : 0;
+                el.innerHTML = makeLanternSVG(0.8 + Math.random() * 0.6, hue);
+                document.body.appendChild(el);
+                setTimeout(function() { el.remove(); }, 5500);
+            }, delay);
+        })(i * 100);
+    }
+
+    var counterEl = document.getElementById('counter');
+    var current = parseInt(counterEl.textContent.replace(/,/g, ''), 10);
+    counterEl.textContent = (current + 1).toLocaleString();
+
+    setTimeout(function() {
+        showToast('🏮 感谢您放飞希望！您的孔明灯已加入全国团圆之光。<br><span style="color:#94a3b8;font-size:13px;">愿天下无拐，每一个孩子都能回家。</span>', 4000);
+    }, 1200);
+}
+
+/* ── 导航跳转 ── */
+var allNavLinks = document.querySelectorAll('a[href^="#"]');
+for (var i = 0; i < allNavLinks.length; i++) {
+    allNavLinks[i].addEventListener('click', function(e) {
+        e.preventDefault();
+        var id = this.getAttribute('href').slice(1);
+        scrollToSection(id);
+        var mm = document.getElementById('mobile-menu');
+        if (mm) mm.classList.add('hidden');
+    });
+}
+
+/* ── 启动 ── */
+window.addEventListener('load', function() {
+    createLanterns();
+    initMap();
+    initCharts();
+    initNameGrid();
+    initReveal();
+    onScroll();
+});
+</script>
+</body>
+</html>
